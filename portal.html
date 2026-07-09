@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050505;
+    }
+</style>
+</head>
+<body>
+<!-- STITCH_THREEJS_START:ANIMATION_EXPLODED_CAMERA class="fixed inset-0 w-full h-full bg-transparent" -->
+<div class="fixed inset-0 w-full h-full bg-transparent" style="display:block;">
+<script src="https://ajax.googleapis.com/ajax/libs/threejs/r125/three.min.js"></script>
+<div id="threejs-container-PORTAL" style="width:100%;height:100%"></div>
+<script>
+(function() {
+  const container = document.getElementById('threejs-container-PORTAL');
+  const width = container.clientWidth || window.innerWidth;
+  const height = container.clientHeight || window.innerHeight;
+  
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+  camera.position.set(0, 0, 12);
+
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  container.appendChild(renderer.domElement);
+
+  // Lights
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
+  scene.add(ambientLight);
+
+  const goldLight = new THREE.PointLight(0xD4AF37, 2, 20);
+  goldLight.position.set(0, 0, 5);
+  scene.add(goldLight);
+
+  const portalGroup = new THREE.Group();
+  scene.add(portalGroup);
+
+  // 1. ARCHWAY (Aperture Blades)
+  const archGroup = new THREE.Group();
+  const bladeCount = 12;
+  const archRadius = 4.5;
+  for(let i=0; i<bladeCount; i++) {
+    const angle = (i / bladeCount) * Math.PI * 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.lineTo(2, 0.5);
+    shape.lineTo(2.5, 2.5);
+    shape.lineTo(0.5, 2);
+    shape.closePath();
+
+    const extrudeSettings = { depth: 0.1, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05 };
+    const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+    const material = new THREE.MeshPhongMaterial({ color: 0xD4AF37, shininess: 100 });
+    const blade = new THREE.Mesh(geometry, material);
+    
+    blade.position.x = Math.cos(angle) * archRadius;
+    blade.position.y = Math.sin(angle) * archRadius;
+    blade.rotation.z = angle + Math.PI/2;
+    archGroup.add(blade);
+  }
+  portalGroup.add(archGroup);
+
+  // 2. EXPLODED CAMERA VIEW (Floating parts)
+  const cameraParts = new THREE.Group();
+  
+  // Body - deconstructed
+  const bodyPartGeo = new THREE.BoxGeometry(2, 1.5, 0.2);
+  const bodyMat = new THREE.MeshPhongMaterial({ color: 0x111111, shininess: 150 });
+  for(let i=0; i<3; i++) {
+    const p = new THREE.Mesh(bodyPartGeo, bodyMat);
+    p.position.z = -0.5 - (i * 0.8);
+    p.rotation.y = Math.PI / 10 * (i - 1);
+    cameraParts.add(p);
+  }
+
+  // Lens Elements (Polished Glass & Gold)
+  const lensCount = 5;
+  for(let i=0; i<lensCount; i++) {
+    const glassGeo = new THREE.CylinderGeometry(0.8 - i*0.1, 0.8 - i*0.1, 0.1, 32);
+    const glassMat = new THREE.MeshPhongMaterial({ 
+      color: 0xD4AF37, 
+      transparent: true, 
+      opacity: 0.3,
+      shininess: 200 
+    });
+    const element = new THREE.Mesh(glassGeo, glassMat);
+    element.rotation.x = Math.PI/2;
+    element.position.z = 1 + (i * 1.2);
+    
+    // Gold ring around glass
+    const ringGeo = new THREE.TorusGeometry(0.82 - i*0.1, 0.03, 16, 100);
+    const ringMat = new THREE.MeshPhongMaterial({ color: 0xD4AF37 });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    element.add(ring);
+    
+    cameraParts.add(element);
+  }
+  
+  portalGroup.add(cameraParts);
+
+  // 3. ATMOSPHERIC BOKEH
+  const bokehCount = 40;
+  const bokehGeo = new THREE.SphereGeometry(0.05, 16, 16);
+  const bokehMat = new THREE.MeshBasicMaterial({ color: 0xD4AF37, transparent: true, opacity: 0.5 });
+  const bokehGroup = new THREE.Group();
+  for(let i=0; i<bokehCount; i++) {
+    const b = new THREE.Mesh(bokehGeo, bokehMat);
+    b.position.set((Math.random()-0.5)*20, (Math.random()-0.5)*20, (Math.random()-0.5)*15);
+    b.userData = { speed: Math.random() * 0.01 + 0.005 };
+    bokehGroup.add(b);
+  }
+  scene.add(bokehGroup);
+
+  // Interaction
+  let mouse = { x: 0, y: 0 };
+  window.addEventListener('mousemove', (e) => {
+    mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  });
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const time = Date.now() * 0.001;
+
+    // Subtle portal movement
+    portalGroup.rotation.y = THREE.MathUtils.lerp(portalGroup.rotation.y, mouse.x * 0.2, 0.05);
+    portalGroup.rotation.x = THREE.MathUtils.lerp(portalGroup.rotation.x, -mouse.y * 0.2, 0.05);
+
+    // Archway pulse
+    archGroup.children.forEach((b, i) => {
+      b.rotation.z += 0.001 * (i % 2 === 0 ? 1 : -1);
+      b.scale.setScalar(1 + Math.sin(time + i) * 0.05);
+    });
+
+    // Exploded parts drift
+    cameraParts.children.forEach((p, i) => {
+      p.position.y += Math.sin(time + i) * 0.001;
+      p.rotation.z += 0.002;
+    });
+
+    // Bokeh movement
+    bokehGroup.children.forEach(b => {
+      b.position.z += b.userData.speed;
+      if (b.position.z > 10) b.position.z = -10;
+    });
+
+    renderer.render(scene, camera);
+  }
+  
+  window.addEventListener('resize', () => {
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  });
+
+  animate();
+})();
+</script>
+</div>
+<!-- STITCH_THREEJS_END:ANIMATION_EXPLODED_CAMERA -->
+</body>
+</html>
